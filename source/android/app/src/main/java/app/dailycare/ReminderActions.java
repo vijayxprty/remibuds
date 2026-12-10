@@ -53,6 +53,7 @@ public final class ReminderActions {
         Set<String> done=Plan.complete(s);List<String> live=new ArrayList<>();
         for(int i=0;i<members.length();i++){
             String k=members.getString(i);if(done.contains(k))continue;
+            if(members.length()>1&&s.optJSONObject("snoozes")!=null&&s.getJSONObject("snoozes").optLong(k,0)>now)continue;
             if(member!=null&&!member.isEmpty()&&!member.equals(k))continue;
             if(k.startsWith("__water__|")){if(!WaterCare.recorded(s,k)&&WaterCare.enabled(s)&&WaterCare.total(s,k.split("\\|")[1])<WaterCare.goal(s))live.add(k);continue;}
             String[] p=k.split("\\|");if(p.length!=3)continue;JSONObject r=routine(s,p[0]);

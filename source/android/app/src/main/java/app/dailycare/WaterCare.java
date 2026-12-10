@@ -13,6 +13,12 @@ public final class WaterCare {
         for(int i=0;i<logs.length();i++)if(key.equals(logs.getJSONObject(i).optString("key")))return;
         Calendar c=Calendar.getInstance();c.setTimeInMillis(now);logs.put(new JSONObject().put("id",UUID.randomUUID().toString()).put("key",key).put("date",Plan.day(c)).put("ml",ml).put("at",ReminderActions.instant(now)));
     }
+    static boolean canDeliver(JSONObject s,JSONObject e,long now){
+        if(!enabled(s))return false;Calendar current=Calendar.getInstance();current.setTimeInMillis(now);String date=Plan.day(current),key=e.optString("key");String[] parts=key.split("\\|");
+        int start=prefs(s).optInt("startHour",9),end=prefs(s).optInt("endHour",21),interval=Math.max(30,Math.min(180,prefs(s).optInt("intervalMinutes",60)));
+        return parts.length==3&&date.equals(parts[1])&&current.get(Calendar.HOUR_OF_DAY)>=start&&current.get(Calendar.HOUR_OF_DAY)<end&&now-e.optLong("at",0)<interval*60000L&&!recorded(s,key)&&total(s,date)<goal(s);
+    }
+    static long notificationLifetime(JSONObject s,long now){Calendar end=Calendar.getInstance();end.setTimeInMillis(now);end.set(Calendar.HOUR_OF_DAY,Math.max(1,Math.min(24,prefs(s).optInt("endHour",21))));end.set(Calendar.MINUTE,0);end.set(Calendar.SECOND,0);end.set(Calendar.MILLISECOND,0);return Math.max(1,Math.min(end.getTimeInMillis()-now,Math.max(30,Math.min(180,prefs(s).optInt("intervalMinutes",60)))*60000L));}
     static void append(JSONObject s,long now,List<JSONObject> entries)throws Exception{
         if(!enabled(s))return;JSONObject h=prefs(s);int interval=Math.max(30,Math.min(180,h.optInt("intervalMinutes",60))),start=Math.max(0,Math.min(22,h.optInt("startHour",9))),end=Math.max(start+1,Math.min(24,h.optInt("endHour",21)));
         JSONObject snoozes=s.optJSONObject("snoozes");

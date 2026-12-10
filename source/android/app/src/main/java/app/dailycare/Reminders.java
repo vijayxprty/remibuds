@@ -109,6 +109,7 @@ public final class Reminders {
             .setContentIntent(tap).setCategory(ring?Notification.CATEGORY_ALARM:Notification.CATEGORY_REMINDER)
             .setAutoCancel(!ring).setOnlyAlertOnce(false).setVisibility(Notification.VISIBILITY_PUBLIC)
             .setShowWhen(true).setWhen(entry.optLong("at",System.currentTimeMillis()));
+        if(key.startsWith("__water__|")){try{b.setTimeoutAfter(WaterCare.notificationLifetime(state(c),System.currentTimeMillis()));}catch(Exception ignored){}}
         if(ring)b.setFullScreenIntent(tap,true).setOngoing(true);
         JSONArray members=entry.optJSONArray("occurrences");
         if(members!=null&&members.length()==1)b.addAction(new Notification.Action.Builder(0,ReminderActions.label(entry),directAction(c,key,"record")).build());
@@ -227,6 +228,7 @@ public final class Reminders {
     }
     static void show(Context c,JSONObject entry) {
         channel(c);String key=entry.optString("key");
+        try{if(key.startsWith("__water__|")&&!WaterCare.canDeliver(state(c),entry,System.currentTimeMillis()))return;}catch(Exception ignored){return;}
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         boolean ring=false;try{ring=Plan.ringMode(state(c))&&!entry.optBoolean("quiet");}catch(Exception ignored){}
         if(ring)ringChannel(c);NotificationChannel channel=manager.getNotificationChannel(ring?CHANNEL_RING:CHANNEL);
@@ -241,9 +243,14 @@ public final class Reminders {
             boolean owned=false;
             if(ring){try{owned=RingService.start(c,entry);}catch(Throwable ignored){owned=false;}}
             // Ring channel is silent: never play notification sound on top of alarm audio.
-            if(!owned)manager.notify(key,0,buildNotification(c,entry,ring));
+            if(!owned){if(ring){fallback(c,entry);return;}manager.notify(key,0,buildNotification(c,entry,false));}
             recordShown(c,key,System.currentTimeMillis(),ring);
         }catch(Throwable e){try{error(c,"Android did not display the reminder. Check notification permissions and channel settings.");}catch(Throwable ignored){}}
+    }
+    /** If Android refuses the ring service, still deliver a normal audible notification. */
+    static void fallback(Context c,JSONObject entry)throws Exception{
+        entry.put("ring",false);String key=entry.getString("key");JSONObject shown=new JSONObject(c.getSharedPreferences(PREF,0).getString("shown","{}"));shown.put(key,entry);write(c,c.getSharedPreferences(PREF,0).edit().putString("shown",shown.toString()));
+        c.getSystemService(NotificationManager.class).notify(key,0,buildNotification(c,entry,false));recordShown(c,key,System.currentTimeMillis(),false);error(c,"Android could not start ringing. A normal reminder notification was sent. Check precise alarm and background access.");
     }
     // Kept for compatibility with older bundled code; the product UI has no test button.
     static void show(Context c,int code,String title,String body){try{show(c,new JSONObject().put("key","compat-"+code).put("title",title).put("body",body));}catch(JSONException e){}}

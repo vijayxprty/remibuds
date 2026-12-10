@@ -4,3 +4,5 @@ source/android/.gradle/
 source/android/build/
 source/android/app/build/
 review-tests.log
+
+source/android/device-qa-results/

@@ -139,6 +139,11 @@ export function occurrences(s,date=dayKey()){
  return out.sort((a,b)=>{const av=a.time==='untimed'?'99:99':a.time,bv=b.time==='untimed'?'99:99':b.time;return a.date.localeCompare(b.date)||av.localeCompare(bv)||a.routine.name.localeCompare(b.routine.name);});
 }
 export const active=(s,key)=>s.logs.find(l=>l.key===key&&!l.undone);
+/** An explicit snooze starts a fresh unattended-alarm retry budget. */
+export function snoozeOccurrence(s,key,now=Date.now()){
+ const minutes=[5,10,15,30,60].includes(s.settings.snooze)?s.settings.snooze:15;s.snoozes[key]=now+minutes*60000;
+ if(s.autoSnoozes){delete s.autoSnoozes[key];const [rid,date,time]=key.split('|');for(const group of s.groups||[])if(group.members.some(m=>m.routineId===rid&&m.time===time))delete s.autoSnoozes[group.id+'|'+date+'|'+time];}
+}
 export function record(s,o,status='recorded',reported=new Date().toISOString(),batch=null){
  if(!o||active(s,o.key))return null;if(!['recorded','skipped'].includes(status))throw new Error('Unknown record state.');
  const prior=s.logs.slice().reverse().find(l=>l.key===o.key);

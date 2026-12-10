@@ -38,7 +38,7 @@ public class RingService extends Service {
         for(Iterator<String> it=shown.keys();it.hasNext();){String k=it.next();JSONObject other=shown.getJSONObject(k);if(other.optBoolean("ring")&&System.currentTimeMillis()-other.optLong("at")<86400000L)queue.put(k,other);}
         queue.put(key,e);
         if(currentKey.isEmpty())next();
-    }catch(Throwable e){Reminders.recordRingServiceFailure(this,e);RingSound.stopIfOwned(RingSound.OWNER_SERVICE);stopSelf();}return START_NOT_STICKY;}
+    }catch(Throwable e){failed(e);}return START_NOT_STICKY;}
     private void next(){try{
         if(queue.isEmpty()){releaseWake();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return;}
         JSONObject e=queue.values().iterator().next();currentKey=e.getString("key");
@@ -47,7 +47,12 @@ public class RingService extends Service {
         releaseWake();ringWake=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Remibuds:alarmMinute");ringWake.acquire(CAP_MS+10_000L);
         RingSound.play(this,Reminders.state(this),RingSound.OWNER_SERVICE);
         handler.removeCallbacks(timeout);handler.postDelayed(timeout,CAP_MS);
-    }catch(Throwable e){Reminders.recordRingServiceFailure(this,e);RingSound.stopIfOwned(RingSound.OWNER_SERVICE);stopSelf();}}
+    }catch(Throwable e){failed(e);}}
+    private void failed(Throwable error){
+        Reminders.recordRingServiceFailure(this,error);handler.removeCallbacks(timeout);releaseWake();RingSound.stopIfOwned(RingSound.OWNER_SERVICE);
+        for(JSONObject pending:queue.values())try{Reminders.fallback(this,pending);}catch(Throwable ignored){}
+        queue.clear();currentKey="";stopSelf();
+    }
     @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);releaseWake();RingSound.stopIfOwned(RingSound.OWNER_SERVICE);try{stopForeground(STOP_FOREGROUND_REMOVE);}catch(Throwable ignored){}if(instance==this)instance=null;super.onDestroy();}
     @Override public IBinder onBind(Intent i){return null;}
 }

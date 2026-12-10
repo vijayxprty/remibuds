@@ -46,7 +46,7 @@ test('notification actions apply once through the existing record/snooze paths, 
  // Record goes through the single existing log() path; snooze through the same
  // snooze-length setting as the in-app button.
  assert.match(appJs,/log\(o,'recorded'\)/);
- assert.match(appJs,/state\.snoozes\[o\.key\]=Date\.now\(\)\+state\.settings\.snooze\*60000/);
+ assert.match(appJs,/snoozeOccurrence\(state,o\.key\)/);
  // Card not found: no action, toast says so. Group card: members stay explicit.
  assert.match(appJs,/That reminder could not be found, so nothing was recorded/);
  assert.match(appJs,/mark them there/);

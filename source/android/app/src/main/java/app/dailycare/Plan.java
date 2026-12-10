@@ -77,7 +77,7 @@ public final class Plan {
             JSONArray members=e.optJSONArray("occurrences"),valid=new JSONArray();if(members==null)continue;String refreshedTitle=e.optString("title"),refreshedBody=e.optString("body");
             for(int j=0;j<members.length();j++) {
                 String key=members.getString(j);if(done.contains(key))continue;String[] parts=key.split("\\|");if(parts.length!=3)continue;
-                if("__water__".equals(parts[0])){if(WaterCare.enabled(s)&&!WaterCare.recorded(s,key)&&WaterCare.total(s,parts[1])<WaterCare.goal(s)&&(snoozes==null||snoozes.optLong(key,0)<=at))valid.put(key);continue;}
+                if("__water__".equals(parts[0])){if(WaterCare.canDeliver(s,e,now)&&(snoozes==null||snoozes.optLong(key,0)<=at))valid.put(key);continue;}
                 JSONObject current=null;for(int k=0;k<routines.length();k++)if(routines.getJSONObject(k).optString("id").equals(parts[0]))current=routines.getJSONObject(k);
                 if(current==null||current.optBoolean("archived")||!current.optBoolean("remind",true))continue;
                 JSONObject r=snapshot(current,parts[1]);JSONArray times=r.optJSONArray("times");boolean timeValid=false;

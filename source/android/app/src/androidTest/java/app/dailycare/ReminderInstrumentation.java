@@ -18,7 +18,8 @@ public class ReminderInstrumentation extends Instrumentation {
         Bundle result=new Bundle();
         try {
             String scenario=arguments.getString("scenario","inspect");
-            if("seed".equals(scenario)) {
+            if(scenario.startsWith("e2e-")){result.putString("checks",new EndToEndChecks(this).run(scenario.substring(4)).toString());
+            }else if("seed".equals(scenario)) {
                 String encoded=arguments.getString("stateBase64","");
                 if(encoded.isEmpty())throw new IllegalArgumentException("stateBase64 is required");
                 String state=new String(Base64.decode(encoded,Base64.DEFAULT),"UTF-8");new JSONObject(state).getJSONObject("settings");
