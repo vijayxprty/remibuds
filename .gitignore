@@ -1,0 +1,6 @@
+
+# Local Android compilation and review output
+source/android/.gradle/
+source/android/build/
+source/android/app/build/
+review-tests.log

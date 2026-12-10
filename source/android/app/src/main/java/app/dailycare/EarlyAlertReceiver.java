@@ -18,12 +18,16 @@ public class EarlyAlertReceiver extends BroadcastReceiver {
             SharedPreferences p = c.getSharedPreferences(EarlyAlerts.PREF, 0);
             JSONObject armed = EarlyAlerts.optObj(p.getString("armed", null));
             boolean current = armed != null && key != null && key.equals(armed.optString("key")) && armed.optLong("at") == at;
-            if (current && now >= at - 1000 && now - at <= 3600000L && armed.optLong("due", 0) > now) {
+            if (current && now >= at && now - at <= 3600000L && armed.optLong("due", 0) > now) {
+                JSONArray batch=armed.optJSONArray("simultaneous");
+                if(batch==null)batch=new JSONArray().put(armed);
+                for(int bi=0;bi<batch.length();bi++){
+                    JSONObject candidate=batch.getJSONObject(bi);
                 // Skip if the routine was recorded, archived or removed since arming.
                 boolean done = false, gone = true;
                 try {
                     JSONObject s = Reminders.state(c);
-                    String[] parts = key.split("\\|");
+                    String[] parts = candidate.optString("key").split("\\|");
                     if (parts.length >= 4) { // 2.0.4: key carries the lead as a 5th part; parts[1..3] are still id|date|time
                         String slot = parts[1] + "|" + parts[2] + "|" + parts[3];
                         done = Plan.complete(s).contains(slot);
@@ -34,7 +38,8 @@ public class EarlyAlertReceiver extends BroadcastReceiver {
                         }
                     }
                 } catch (Throwable ignored) {}
-                if (!done && !gone) show(c, armed);
+                if (!done && !gone && candidate.optLong("due")>now) show(c, candidate);
+                }
             }
             EarlyAlerts.reschedule(c);
         } catch (Throwable ignored) {

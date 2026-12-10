@@ -127,11 +127,11 @@ test('stored art outside its Kind group is re-guessed; custom generic art is kep
 
 test('version and label strings carry the Remibuds 2.0.1 identity with no Daykind or leaf branding',()=>{
  const appJs=read('web/app.js');
- assert.match(appJs,/VERSION='2\.0.4',CODE=17,NAME='Remibuds'/);
+ assert.match(appJs,/VERSION='2\.1.0',CODE=18,NAME='Remibuds'/);
  assert.equal(JSON.parse(read('web/manifest.json')).name,'Remibuds');
  assert.match(read('web/index.html'),/<title>Remibuds<\/title>/);
  assert.match(read('android/app/src/main/res/values/strings.xml'),/>Remibuds</);
- assert.match(read('android/app/build.gradle'),/versionCode 17; versionName '2.0.4'/);
+ assert.match(read('android/app/build.gradle'),/versionCode 18; versionName '2.1.0'/);
  for(const rel of ['web/app.js','web/core.js','web/index.html','web/manifest.json','web/icons.js','android/app/build.gradle','android/app/src/main/res/values/strings.xml','android/app/src/main/java/app/dailycare/MainActivity.java']){
   const text=read(rel);
   assert.ok(!text.includes('Daykind'),`${rel} still mentions Daykind`);

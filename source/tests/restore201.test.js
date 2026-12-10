@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {validateBackup} from '../web/core.js';
 test('2.0.1: backup with logs for a deleted routine restores, history kept',()=>{
-  const input = JSON.parse(fs.readFileSync('/home/hatch/workspace/user/files/remibuds-private-backup__1.json','utf8'));
+  const input = JSON.parse(fs.readFileSync(new URL('./fixtures/deleted-routine-backup.json',import.meta.url),'utf8'));
   const s = validateBackup(input);
   assert.equal(s.routines.length, 6);
   assert.equal(s.logs.length, 4);
