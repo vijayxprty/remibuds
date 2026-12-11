@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
                     if(req==null)return response(403,"Forbidden");
                     Uri u=req.getUrl();if(u==null||!"https".equals(u.getScheme())||!"care.local".equals(u.getHost()))return response(403,"Forbidden");
                     String p=u.getPath();if(p==null||p.equals("/"))p="/index.html";if(p.contains(".."))return response(403,"Forbidden");
-                    try {String ext=p.substring(p.lastIndexOf('.')+1);String mime=ext.equals("js")?"text/javascript":ext.equals("css")?"text/css":ext.equals("svg")?"image/svg+xml":ext.equals("json")?"application/json":ext.equals("png")?"image/png":ext.equals("jpg")||ext.equals("jpeg")?"image/jpeg":"text/html";return new WebResourceResponse(mime,"UTF-8",getAssets().open("web"+p));}
+                    try {String ext=p.substring(p.lastIndexOf('.')+1);String mime=ext.equals("js")?"text/javascript":ext.equals("css")?"text/css":ext.equals("svg")?"image/svg+xml":ext.equals("json")?"application/json":ext.equals("png")?"image/png":ext.equals("ttf")?"font/ttf":ext.equals("jpg")||ext.equals("jpeg")?"image/jpeg":"text/html";return new WebResourceResponse(mime,"UTF-8",getAssets().open("web"+p));}
                     catch(Throwable e){return response(404,"Not Found");}
                 }catch(Throwable e){try{CrashReports.record(MainActivity.this,"shouldInterceptRequest",e);}catch(Throwable ignored){}return response(403,"Forbidden");}
             }
