@@ -1,0 +1,161 @@
+{
+  "version": 2,
+  "routines": [
+    {
+      "id": "r0",
+      "name": "Routine 0",
+      "type": "tablet",
+      "times": [
+        "08:00"
+      ],
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "id": "r1",
+      "name": "Routine 1",
+      "type": "tablet",
+      "times": [
+        "08:00"
+      ],
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "id": "r2",
+      "name": "Routine 2",
+      "type": "tablet",
+      "times": [
+        "08:00"
+      ],
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "id": "r3",
+      "name": "Routine 3",
+      "type": "tablet",
+      "times": [
+        "08:00"
+      ],
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "id": "r4",
+      "name": "Routine 4",
+      "type": "tablet",
+      "times": [
+        "08:00"
+      ],
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "id": "r5",
+      "name": "Routine 5",
+      "type": "tablet",
+      "times": [
+        "08:00"
+      ],
+      "days": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "id": "l0",
+      "key": "9b02304c-b8c2-477e-bfb1-daba0ab47add|2026-11-02|08:00",
+      "routineId": "9b02304c-b8c2-477e-bfb1-daba0ab47add",
+      "name": "Archived item",
+      "type": "tablet",
+      "date": "2026-11-02",
+      "scheduled": "08:00",
+      "status": "recorded",
+      "reported": "2026-11-02T08:00:00Z",
+      "created": "2026-11-02T08:00:00Z"
+    },
+    {
+      "id": "l1",
+      "key": "9b02304c-b8c2-477e-bfb1-daba0ab47add|2026-11-02|09:00",
+      "routineId": "9b02304c-b8c2-477e-bfb1-daba0ab47add",
+      "name": "Archived item",
+      "type": "tablet",
+      "date": "2026-11-02",
+      "scheduled": "09:00",
+      "status": "recorded",
+      "reported": "2026-11-02T08:00:00Z",
+      "created": "2026-11-02T08:00:00Z"
+    },
+    {
+      "id": "l2",
+      "key": "r2|2026-11-02|08:00",
+      "routineId": "r2",
+      "name": "Routine 2",
+      "type": "tablet",
+      "date": "2026-11-02",
+      "scheduled": "08:00",
+      "status": "recorded",
+      "reported": "2026-11-02T08:00:00Z",
+      "created": "2026-11-02T08:00:00Z"
+    },
+    {
+      "id": "l3",
+      "key": "r3|2026-11-02|09:00",
+      "routineId": "r3",
+      "name": "Routine 3",
+      "type": "tablet",
+      "date": "2026-11-02",
+      "scheduled": "09:00",
+      "status": "recorded",
+      "reported": "2026-11-02T08:00:00Z",
+      "created": "2026-11-02T08:00:00Z"
+    }
+  ],
+  "groups": [],
+  "settings": {
+    "enabled": true
+  }
+}

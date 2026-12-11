@@ -24,6 +24,10 @@ import org.json.*;
 public class MainActivity extends Activity {
     static final String DONATE_URI=DonateFlow.PAYLOAD;
     static final String DONATE_UPI_ID=DonateFlow.UPI_ID;
+    private boolean actionUpdatesRegistered=false;
+    private final BroadcastReceiver actionUpdates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){resumeWeb();}};
+    @Override protected void onStart(){super.onStart();try{IntentFilter f=new IntentFilter(ReminderActions.CHANGED);if(Build.VERSION.SDK_INT>=33)registerReceiver(actionUpdates,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(actionUpdates,f);actionUpdatesRegistered=true;}catch(Throwable ignored){}}
+    @Override protected void onStop(){if(actionUpdatesRegistered){try{unregisterReceiver(actionUpdates);}catch(Throwable ignored){}actionUpdatesRegistered=false;}super.onStop();}
     WebView web; String pendingBackup; String pendingCsv; String pendingCsvName; ValueCallback<Uri[]> fileCallback;
     /** Payloads that arrived before the page was ready (e.g. after an activity
      *  recreation while a picker was open). Delivered in onPageFinished, never dropped. */
@@ -102,7 +106,7 @@ public class MainActivity extends Activity {
                     if(req==null)return response(403,"Forbidden");
                     Uri u=req.getUrl();if(u==null||!"https".equals(u.getScheme())||!"care.local".equals(u.getHost()))return response(403,"Forbidden");
                     String p=u.getPath();if(p==null||p.equals("/"))p="/index.html";if(p.contains(".."))return response(403,"Forbidden");
-                    try {String ext=p.substring(p.lastIndexOf('.')+1);String mime=ext.equals("js")?"text/javascript":ext.equals("css")?"text/css":ext.equals("svg")?"image/svg+xml":ext.equals("json")?"application/json":ext.equals("png")?"image/png":ext.equals("jpg")||ext.equals("jpeg")?"image/jpeg":"text/html";return new WebResourceResponse(mime,"UTF-8",getAssets().open("web"+p));}
+                    try {String ext=p.substring(p.lastIndexOf('.')+1);String mime=ext.equals("js")?"text/javascript":ext.equals("css")?"text/css":ext.equals("svg")?"image/svg+xml":ext.equals("json")?"application/json":ext.equals("png")?"image/png":ext.equals("ttf")?"font/ttf":ext.equals("jpg")||ext.equals("jpeg")?"image/jpeg":"text/html";return new WebResourceResponse(mime,"UTF-8",getAssets().open("web"+p));}
                     catch(Throwable e){return response(404,"Not Found");}
                 }catch(Throwable e){try{CrashReports.record(MainActivity.this,"shouldInterceptRequest",e);}catch(Throwable ignored){}return response(403,"Forbidden");}
             }
@@ -224,15 +228,15 @@ public class MainActivity extends Activity {
         return getSystemService(NotificationManager.class).areNotificationsEnabled()?"granted":"denied";
     }
     JSONObject nativeStatus()throws Exception {
-        NotificationManager manager=getSystemService(NotificationManager.class);NotificationChannel channel=manager.getNotificationChannel(Reminders.CHANNEL);
+        JSONObject state=Reminders.state(this);boolean ring=Plan.ringMode(state);if(ring)Reminders.ringChannel(this);NotificationManager manager=getSystemService(NotificationManager.class);NotificationChannel channel=manager.getNotificationChannel(ring?Reminders.CHANNEL_RING:Reminders.CHANNEL);
         String permission=permissionState();int importance=channel==null?0:channel.getImportance();boolean allowed=importance>NotificationManager.IMPORTANCE_NONE;
         boolean exact=Reminders.exact(this),unrestricted=getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
-        JSONObject state=Reminders.state(this);boolean enabled=state.getJSONObject("settings").optBoolean("enabled");
+        boolean enabled=state.getJSONObject("settings").optBoolean("enabled");
         boolean zoneChanged=state.getJSONObject("settings").has("zone")&&!java.util.TimeZone.getTimeZone(state.getJSONObject("settings").getString("zone")).hasSameRules(java.util.TimeZone.getDefault());
         String error=Reminders.getError(this);int scheduled=error.isEmpty()?getSharedPreferences(Reminders.PREF,0).getInt("scheduledCount",0):0;
         String fullscreen=Build.VERSION.SDK_INT>=34?(manager.canUseFullScreenIntent()?"allowed":"blocked"):"allowed";
         android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
-        return new JSONObject().put("permission",permission).put("channel",!allowed?"blocked":importance<NotificationManager.IMPORTANCE_HIGH?"quiet":"allowed").put("headsUp",importance>=NotificationManager.IMPORTANCE_HIGH).put("sound",channel!=null&&channel.getSound()!=null).put("exact",exact?"allowed":"blocked").put("battery",unrestricted?"unrestricted":"optimized").put("lockscreen",channel!=null&&channel.getLockscreenVisibility()==Notification.VISIBILITY_SECRET?"hidden":"unknown").put("fullscreen",fullscreen).put("enabled",enabled).put("scheduled",scheduled).put("ready",enabled&&permission.equals("granted")&&importance>=NotificationManager.IMPORTANCE_HIGH&&channel!=null&&channel.getSound()!=null&&exact&&error.isEmpty()&&!zoneChanged).put("error",error).put("timezoneChanged",zoneChanged).put("version",info.versionName).put("versionCode",Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode);
+        return new JSONObject().put("permission",permission).put("channel",!allowed?"blocked":importance<NotificationManager.IMPORTANCE_HIGH?"quiet":"allowed").put("headsUp",importance>=NotificationManager.IMPORTANCE_HIGH).put("sound",ring||channel!=null&&channel.getSound()!=null).put("exact",exact?"allowed":"blocked").put("battery",unrestricted?"unrestricted":"optimized").put("lockscreen",channel!=null&&channel.getLockscreenVisibility()==Notification.VISIBILITY_SECRET?"hidden":"unknown").put("fullscreen",fullscreen).put("enabled",enabled).put("scheduled",scheduled).put("ready",enabled&&permission.equals("granted")&&importance>=NotificationManager.IMPORTANCE_HIGH&&channel!=null&&(ring||channel.getSound()!=null)&&exact&&error.isEmpty()&&!zoneChanged).put("error",error).put("timezoneChanged",zoneChanged).put("version",info.versionName).put("versionCode",Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode);
     }
     /** The settings screen that owns the full-screen-intent switch. Pure so it is
      *  unit-tested: on API 34+ the switch lives on its own
@@ -243,14 +247,15 @@ public class MainActivity extends Activity {
     static String fullscreenSettingsAction(int sdkInt){
         return sdkInt>=34?Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT:Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
     }
+    String settingsChannel(){try{return Plan.ringMode(Reminders.state(this))?Reminders.CHANNEL_RING:Reminders.CHANNEL;}catch(Exception e){return Reminders.CHANNEL;}}
     void settings(String kind){
         Intent intent;
         switch(kind==null?"notifications":kind){
-            case "channel": intent=new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID,Reminders.CHANNEL);break;
+            case "channel": intent=new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID,settingsChannel());break;
             case "exact":intent=Build.VERSION.SDK_INT>=31?new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())):new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()));break;
             case "battery":intent=new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);break;
             case "background":intent=new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()));break;
-            case "lockscreen":intent=new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID,Reminders.CHANNEL);break;
+            case "lockscreen":intent=new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID,settingsChannel());break;
             case "fullscreen":intent=new Intent(fullscreenSettingsAction(Build.VERSION.SDK_INT)).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName());break;
             default:intent=new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName());
         }
@@ -308,6 +313,8 @@ public class MainActivity extends Activity {
                 return true;
             }catch(Throwable ignored){return false;}
         });}
+        @JavascriptInterface public String stateSnapshot(){return onMain(()->ReminderActions.snapshot(MainActivity.this).toString());}
+        @JavascriptInterface public String commitState(String json,long revision){return onMain(()->ReminderActions.commitWeb(MainActivity.this,json,revision).toString());}
         @JavascriptInterface public void schedule(String json){runOnUiThread(()->{try{Reminders.replace(MainActivity.this,json);}catch(Throwable ignored){}});}
         @JavascriptInterface public void pageReady(){pageReady=true;}
         @JavascriptInterface public void exitApp(){runOnUiThread(()->{try{finish();}catch(Throwable ignored){}});}
@@ -412,6 +419,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String crashReport(){return onMain(()->CrashReports.describe(MainActivity.this));}
         @JavascriptInterface public void pickAudio(){runOnUiThread(()->{try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),10);}catch(Throwable e){try{Toast.makeText(MainActivity.this,"No file picker is available on this phone.",Toast.LENGTH_SHORT).show();}catch(Throwable ignored){}}});}
         @JavascriptInterface public void restoreBackup(){runOnUiThread(()->{try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json"),12);}catch(Throwable e){try{Toast.makeText(MainActivity.this,"No file picker is available on this phone.",Toast.LENGTH_SHORT).show();}catch(Throwable ignored){}}});}
-        @JavascriptInterface public void stopRing(){runOnUiThread(()->{try{AlarmPlayer.stop();}catch(Throwable ignored){}try{RingService.stop(MainActivity.this,true);}catch(Throwable ignored){}});}
+        @JavascriptInterface public void stopRing(){runOnUiThread(()->{try{AlarmPlayer.stop();}catch(Throwable ignored){}});}
     }
 }

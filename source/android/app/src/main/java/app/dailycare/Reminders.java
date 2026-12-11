@@ -22,6 +22,8 @@ public final class Reminders {
         channel.setSound(Settings.System.DEFAULT_NOTIFICATION_URI,new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build());
         c.getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
+    static final String CHANNEL_RING="care-ring-v2";
+    static void ringChannel(Context c){NotificationChannel ch=new NotificationChannel(CHANNEL_RING,"Ringing alarms",NotificationManager.IMPORTANCE_HIGH);ch.setSound(null,null);ch.enableVibration(false);ch.setDescription("Alarm audio is played once by the alarm service");c.getSystemService(NotificationManager.class).createNotificationChannel(ch);}
     static final String MAINTENANCE="__maintenance__";
     static void channel(Context c) {
         NotificationChannel channel=new NotificationChannel(CHANNEL,"Routine reminders",NotificationManager.IMPORTANCE_HIGH);
@@ -35,7 +37,7 @@ public final class Reminders {
     static String getError(Context c){return runtimeError.isEmpty()?c.getSharedPreferences(PREF,0).getString("error",""):runtimeError;}
     static void write(Context c,android.content.SharedPreferences.Editor edit)throws java.io.IOException {if(!edit.commit()){runtimeError="Reminder changes could not be saved. Free device storage and reopen the app.";throw new java.io.IOException(runtimeError);}}
     static void error(Context c,String message) {runtimeError=message;if(!c.getSharedPreferences(PREF,0).edit().putString("error",message).commit())runtimeError="Reminder changes could not be saved. Free device storage and reopen the app.";}
-    static boolean deliveryAllowed(Context c,JSONObject state)throws JSONException {NotificationManager n=c.getSystemService(NotificationManager.class);NotificationChannel channel=n.getNotificationChannel(CHANNEL);return state.getJSONObject("settings").optBoolean("enabled")&&n.areNotificationsEnabled()&&channel!=null&&channel.getImportance()>NotificationManager.IMPORTANCE_NONE;}
+    static boolean deliveryAllowed(Context c,JSONObject state)throws JSONException {NotificationManager n=c.getSystemService(NotificationManager.class);if(Plan.ringMode(state))ringChannel(c);NotificationChannel channel=n.getNotificationChannel(Plan.ringMode(state)?CHANNEL_RING:CHANNEL);return state.getJSONObject("settings").optBoolean("enabled")&&n.areNotificationsEnabled()&&channel!=null&&channel.getImportance()>NotificationManager.IMPORTANCE_NONE;}
     static void cancelKnown(Context c){try{JSONArray p=new JSONArray(c.getSharedPreferences(PREF,0).getString("plan","[]"));AlarmManager a=c.getSystemService(AlarmManager.class);for(int i=0;i<p.length();i++)a.cancel(alarm(c,p.getJSONObject(i).getString("key")));a.cancel(alarm(c,MAINTENANCE));}catch(Exception ignored){}try{Nudges.cancel(c);}catch(Throwable ignored){}try{EarlyAlerts.cancel(c);}catch(Throwable ignored){}}
 
     static PendingIntent alarm(Context c,String key) {
@@ -88,23 +90,32 @@ public final class Reminders {
     }
     /** The one notification for a reminder, built identically whether it is posted
      *  directly (notification-only mode, or the ring fallback) or owned by the ring
-     *  service as its foreground notification. Ring-mode notifications carry
-     *  "Mark taken" and "Snooze" actions that open the app and apply once. */
+     *  service as its foreground notification. Actions are handled directly by the native receiver without opening the app. */
+    static PendingIntent directAction(Context c,String key,String action){
+        Intent i=new Intent(c,ReminderActionReceiver.class).setAction("app.dailycare.ACTION")
+            .setData(Uri.parse("care://action/"+Uri.encode(key)+"/"+action)).putExtra("key",key).putExtra("action",action);
+        return PendingIntent.getBroadcast(c,actionRequestCode(key,action),i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
     static Notification buildNotification(Context c, JSONObject entry, boolean ring) {
-        String key = entry.optString("key");
-        Intent open = new Intent(c, MainActivity.class).setData(Uri.parse("care://open/" + Uri.encode(key))).putExtra("careKey", key).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        if (ring) open.putExtra("careRing", true);
-        PendingIntent tap = PendingIntent.getActivity(c, tapRequestCode(key), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String title = entry.optString("title", "Reminder"), body = entry.optString("body", "Open to review your routine.");
-        Notification.Builder b = new Notification.Builder(c, CHANNEL).setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(tap).setFullScreenIntent(tap, true).setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(true).setWhen(entry.optLong("at", System.currentTimeMillis()));
-        if (ring) {
-            PendingIntent record = PendingIntent.getActivity(c, actionRequestCode(key, "record"), actionIntent(c, key, "record"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            PendingIntent snooze = PendingIntent.getActivity(c, actionRequestCode(key, "snooze"), actionIntent(c, key, "snooze"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            b.addAction(new Notification.Action.Builder(0, "Mark taken", record).build());
-            b.addAction(new Notification.Action.Builder(0, "Snooze", snooze).build());
-            PendingIntent gone = PendingIntent.getBroadcast(c, actionRequestCode(key, "delete"), deleteIntent(c, key), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            b.setDeleteIntent(gone);
-        }
+        String key=entry.optString("key");if(ring)ringChannel(c);else channel(c);
+        Intent open=new Intent(c,ring?AlarmActivity.class:MainActivity.class)
+            .setData(Uri.parse("care://open/"+Uri.encode(key))).putExtra("careKey",key)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        if(ring)open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+        PendingIntent tap=PendingIntent.getActivity(c,tapRequestCode(key),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b=new Notification.Builder(c,ring?CHANNEL_RING:CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(entry.optString("title","Reminder"))
+            .setContentText(entry.optString("body")).setStyle(new Notification.BigTextStyle().bigText(entry.optString("body")))
+            .setContentIntent(tap).setCategory(ring?Notification.CATEGORY_ALARM:Notification.CATEGORY_REMINDER)
+            .setAutoCancel(!ring).setOnlyAlertOnce(false).setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setShowWhen(true).setWhen(entry.optLong("at",System.currentTimeMillis()));
+        if(key.startsWith("__water__|")){try{b.setTimeoutAfter(WaterCare.notificationLifetime(state(c),System.currentTimeMillis()));}catch(Exception ignored){}}
+        if(ring)b.setFullScreenIntent(tap,true).setOngoing(true);
+        JSONArray members=entry.optJSONArray("occurrences");
+        if(members!=null&&members.length()==1)b.addAction(new Notification.Action.Builder(0,ReminderActions.label(entry),directAction(c,key,"record")).build());
+        b.addAction(new Notification.Action.Builder(0,"Snooze",directAction(c,key,"snooze")).build());
+        b.addAction(new Notification.Action.Builder(0,"Dismiss",directAction(c,key,"dismiss")).build());
+        b.setDeleteIntent(directAction(c,key,"dismiss"));
         return b.build();
     }
     /** Diagnostics (Settings → About): what the last posted notification was. Never throws. */
@@ -134,7 +145,7 @@ public final class Reminders {
         }catch(Throwable ignored){}
     }
     public static synchronized void replace(Context c,String json) {
-        try {JSONObject saved=new JSONObject(json);saved.getJSONObject("settings");write(c,c.getSharedPreferences(PREF,0).edit().putString("state",json));refresh(c,true);if(saved.optJSONArray("routines")!=null&&saved.getJSONArray("routines").length()==0&&saved.optJSONArray("logs")!=null&&saved.getJSONArray("logs").length()==0)write(c,c.getSharedPreferences(PREF,0).edit().remove("delivered").remove("shown"));}
+        try {JSONObject saved=new JSONObject(json);saved.getJSONObject("settings");ReminderActions.persist(c,saved);refresh(c,true);if(saved.optJSONArray("routines")!=null&&saved.getJSONArray("routines").length()==0&&saved.optJSONArray("logs")!=null&&saved.getJSONArray("logs").length()==0)write(c,c.getSharedPreferences(PREF,0).edit().remove("delivered").remove("shown"));}
         catch(Throwable e) {try{cancelKnown(c);}catch(Throwable ignored){}try{error(c,"Saved reminders could not be read. Review your routines before enabling reminders again.");}catch(Throwable ignored){}}
     }
     static JSONObject parseState(String raw)throws JSONException{
@@ -183,11 +194,13 @@ public final class Reminders {
     static void cancelResolved(Context c,JSONObject s)throws Exception {
         JSONObject shown=new JSONObject(c.getSharedPreferences(PREF,0).getString("shown","{}"));
         Set<String> done=Plan.complete(s);boolean enabled=s.getJSONObject("settings").optBoolean("enabled");
-        Set<String> archived=new HashSet<>();JSONArray routines=s.getJSONArray("routines");for(int i=0;i<routines.length();i++){JSONObject r=routines.getJSONObject(i);if(r.optBoolean("archived"))archived.add(r.getString("id"));}
+        Set<String> archived=new HashSet<>();JSONArray routines=s.getJSONArray("routines");for(int i=0;i<routines.length();i++){JSONObject r=routines.getJSONObject(i);if(r.optBoolean("archived")||!r.optBoolean("remind",true))archived.add(r.getString("id"));}
         Iterator<String> keys=shown.keys();List<String> remove=new ArrayList<>();
         while(keys.hasNext()) {
             String key=keys.next();JSONObject entry=shown.getJSONObject(key);JSONArray members=entry.optJSONArray("occurrences");boolean resolved=!enabled;
-            if(!resolved&&members!=null){resolved=true;for(int i=0;i<members.length();i++){String occurrence=members.getString(i);if(!done.contains(occurrence)&&!archived.contains(occurrence.split("\\|")[0]))resolved=false;}}
+            if(!resolved&&members!=null){resolved=true;for(int i=0;i<members.length();i++){String occurrence=members.getString(i);String rid=occurrence.split("\\|")[0];boolean water="__water__".equals(rid);boolean live=water?!WaterCare.recorded(s,occurrence)&&WaterCare.enabled(s)&&WaterCare.total(s,Plan.day(java.util.Calendar.getInstance()))<WaterCare.goal(s):ReminderActions.routine(s,rid)!=null;
+                    boolean snoozed=s.optJSONObject("snoozes")!=null&&s.getJSONObject("snoozes").optLong(occurrence)>System.currentTimeMillis();
+                    if(live&&!done.contains(occurrence)&&!archived.contains(rid)&&!snoozed)resolved=false;}}
             if(resolved){c.getSystemService(NotificationManager.class).cancel(key,0);try{RingService.stopIfShowing(c,key);}catch(Throwable ignored){}remove.add(key);}
         }
         for(String key:remove)shown.remove(key);write(c,c.getSharedPreferences(PREF,0).edit().putString("shown",shown.toString()));
@@ -215,21 +228,29 @@ public final class Reminders {
     }
     static void show(Context c,JSONObject entry) {
         channel(c);String key=entry.optString("key");
+        try{if(key.startsWith("__water__|")&&!WaterCare.canDeliver(state(c),entry,System.currentTimeMillis()))return;}catch(Exception ignored){return;}
         NotificationManager manager=c.getSystemService(NotificationManager.class);
-        NotificationChannel channel=manager.getNotificationChannel(CHANNEL);
+        boolean ring=false;try{ring=Plan.ringMode(state(c))&&!entry.optBoolean("quiet");}catch(Exception ignored){}
+        if(ring)ringChannel(c);NotificationChannel channel=manager.getNotificationChannel(ring?CHANNEL_RING:CHANNEL);
         if(!manager.areNotificationsEnabled()||channel==null||channel.getImportance()==NotificationManager.IMPORTANCE_NONE){error(c,"Notifications are blocked. Enable the app and its reminder channel in Android settings.");return;}
-        boolean ring=false;try{ring=Plan.ringMode(state(c));}catch(Exception ignored){}
         try {
             // Ring mode: the foreground ring service owns the notification and the
             // sound, so ringing starts at fire time even when the full-screen intent
             // is blocked and the activity never launches. If the service cannot
             // start, fall back to posting the notification directly.
+            entry.put("ring",ring);
+            JSONObject shown=new JSONObject(c.getSharedPreferences(PREF,0).getString("shown","{}"));shown.put(key,entry);write(c,c.getSharedPreferences(PREF,0).edit().putString("shown",shown.toString()));
             boolean owned=false;
             if(ring){try{owned=RingService.start(c,entry);}catch(Throwable ignored){owned=false;}}
-            if(!owned)manager.notify(key,0,buildNotification(c,entry,ring));
+            // Ring channel is silent: never play notification sound on top of alarm audio.
+            if(!owned){if(ring){fallback(c,entry);return;}manager.notify(key,0,buildNotification(c,entry,false));}
             recordShown(c,key,System.currentTimeMillis(),ring);
-            JSONObject shown=new JSONObject(c.getSharedPreferences(PREF,0).getString("shown","{}"));shown.put(key,entry);write(c,c.getSharedPreferences(PREF,0).edit().putString("shown",shown.toString()));
         }catch(Throwable e){try{error(c,"Android did not display the reminder. Check notification permissions and channel settings.");}catch(Throwable ignored){}}
+    }
+    /** If Android refuses the ring service, still deliver a normal audible notification. */
+    static void fallback(Context c,JSONObject entry)throws Exception{
+        entry.put("ring",false);String key=entry.getString("key");JSONObject shown=new JSONObject(c.getSharedPreferences(PREF,0).getString("shown","{}"));shown.put(key,entry);write(c,c.getSharedPreferences(PREF,0).edit().putString("shown",shown.toString()));
+        c.getSystemService(NotificationManager.class).notify(key,0,buildNotification(c,entry,false));recordShown(c,key,System.currentTimeMillis(),false);error(c,"Android could not start ringing. A normal reminder notification was sent. Check precise alarm and background access.");
     }
     // Kept for compatibility with older bundled code; the product UI has no test button.
     static void show(Context c,int code,String title,String body){try{show(c,new JSONObject().put("key","compat-"+code).put("title",title).put("body",body));}catch(JSONException e){}}

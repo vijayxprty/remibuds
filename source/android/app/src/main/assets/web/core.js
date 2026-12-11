@@ -1,3 +1,4 @@
+import {validateHydration} from './hydration.js';
 /** Private local model. Internal times are always HH:mm; display preference is separate. */
 export const DONATE_UPI_ID='jaynishad2010@okhdfcbank';
 export const TYPE_LABELS={tablet:'Tablet',capsule:'Capsule',liquid:'Liquid',drops:'Drops',cream:'Cream',gel:'Gel',spray:'Spray',inhaler:'Inhaler',injection:'Injection',patch:'Patch',other:'Other',water:'Water',meal:'Meal',walk:'Walk',outing:'Going somewhere',custom:'Custom activity',todo:'To-do'};
@@ -90,7 +91,7 @@ export function migrate(input){
  {const n=s.settings.nudges;if(!n||typeof n!=='object'||!Array.isArray(n.texts))s.settings.nudges={enabled:false,window:'all',texts:NUDGE_DEFAULTS.map(t=>({...t}))};else{s.settings.nudges.enabled=!!n.enabled;s.settings.nudges.window=['all','6-23','7-23','8-23','9-23','10-23','11-23','6-22','7-22','8-22','9-21','7-21','8-21'].includes(n.window)?n.window:'all';
     // 2.0 one-time: the old 1.9.2 default was 9-21, and 2.0's default is All day.
     // Reset that old default once, then remember, so a later explicit 9-21 pick is kept.
-    if(!n.windowMigrated20){n.windowMigrated20=true;if(n.window==='9-21')n.window='all';}s.settings.nudges.texts=n.texts.filter(t=>t&&typeof t.text==='string'&&t.text.trim()).map(t=>({id:typeof t.id==='string'&&t.id?t.id:id(),emoji:typeof t.emoji==='string'?t.emoji:'',text:t.text.trim().slice(0,120),on:t.on!==false,weight:t.weight>1?3:1,custom:!!t.custom}));if(!s.settings.nudges.texts.length)s.settings.nudges.texts=NUDGE_DEFAULTS.map(t=>({...t}));}}
+    if(!n.windowMigrated20){n.windowMigrated20=true;if(n.window==='9-21')n.window='all';}s.settings.nudges.texts=n.texts.filter(t=>t&&typeof t.text==='string'&&t.text.trim()).map(t=>({id:typeof t.id==='string'&&t.id?t.id:id(),emoji:typeof t.emoji==='string'?t.emoji:'',text:t.text.trim().slice(0,120),on:t.on!==false,weight:t.weight>1?3:1,custom:!!t.custom}));}}
  for(const r of s.routines){if(r.type==='medicine')r.type='tablet';if(r.art!==undefined&&!ART_KEYS.has(r.art))delete r.art;r.times=Array.isArray(r.times)?r.times:[];r.days=Array.isArray(r.days)?r.days:[0,1,2,3,4,5,6];r.start=r.start||'';r.notes=r.notes||'';r.amount=r.amount||'';r.remind=r.remind!==false;r.scheduleVersions=Array.isArray(r.scheduleVersions)?r.scheduleVersions:[];for(const v of r.scheduleVersions)if(v.snapshot?.type==='medicine')v.snapshot.type='tablet';}
  // History is a permanent log: records carry their own name/type snapshot so they
  // stay readable after the routine is gone. Backfill display fields for old records
@@ -138,6 +139,11 @@ export function occurrences(s,date=dayKey()){
  return out.sort((a,b)=>{const av=a.time==='untimed'?'99:99':a.time,bv=b.time==='untimed'?'99:99':b.time;return a.date.localeCompare(b.date)||av.localeCompare(bv)||a.routine.name.localeCompare(b.routine.name);});
 }
 export const active=(s,key)=>s.logs.find(l=>l.key===key&&!l.undone);
+/** An explicit snooze starts a fresh unattended-alarm retry budget. */
+export function snoozeOccurrence(s,key,now=Date.now()){
+ const minutes=[5,10,15,30,60].includes(s.settings.snooze)?s.settings.snooze:15;s.snoozes[key]=now+minutes*60000;
+ if(s.autoSnoozes){delete s.autoSnoozes[key];const [rid,date,time]=key.split('|');for(const group of s.groups||[])if(group.members.some(m=>m.routineId===rid&&m.time===time))delete s.autoSnoozes[group.id+'|'+date+'|'+time];}
+}
 export function record(s,o,status='recorded',reported=new Date().toISOString(),batch=null){
  if(!o||active(s,o.key))return null;if(!['recorded','skipped'].includes(status))throw new Error('Unknown record state.');
  const prior=s.logs.slice().reverse().find(l=>l.key===o.key);
@@ -258,7 +264,8 @@ export function validateBackup(input){
  };
  for(const r of input.routines){routineCheck(r);if(r.scheduleFrom&&!dateValid(r.scheduleFrom))fail();if(r.scheduleVersions!==undefined){if(!Array.isArray(r.scheduleVersions))fail();for(const v of r.scheduleVersions){if(!v||!(v.from==='0000-01-01'||dateValid(v.from)))fail();routineCheck(v.snapshot,true);}}}
  const groupIds=new Set(),assigned=new Set();for(const g of input.groups){if(!g||!safeId(g.id)||groupIds.has(g.id)||typeof g.name!=='string'||!g.name.trim()||g.name.length>200||!Array.isArray(g.members)||!g.members.length)fail();groupIds.add(g.id);for(const m of g.members){if(!m||!TIME.test(m.time))fail('A reminder group has a member without a valid time.');const k=m.routineId+'|'+m.time;if(assigned.has(k))fail();assigned.add(k);}}
- const logIds=new Set(),activeKeys=new Set();for(const l of input.logs){if(!l||!safeId(l.id)||logIds.has(l.id)||typeof l.key!=='string'||!/^[A-Za-z0-9_|: .-]{1,250}$/.test(l.key)||typeof l.routineId!=='string'||typeof l.name!=='string'||![...TYPES,'medicine'].includes(l.type)||!dateValid(l.date)||typeof l.scheduled!=='string'||!['recorded','skipped'].includes(l.status)||!instantValid(l.reported)||!instantValid(l.created)||l.undone&&!instantValid(l.undone))fail('A history entry in this backup is malformed (bad id, date or status).');logIds.add(l.id);if(!l.undone){if(activeKeys.has(l.key))fail();activeKeys.add(l.key);}}
+ const logIds=new Set(),activeKeys=new Set();for(const l of input.logs){if(!l||!safeId(l.id)||logIds.has(l.id)||typeof l.key!=='string'||!/^[A-Za-z0-9_|: .-]{1,250}$/.test(l.key)||typeof l.routineId!=='string'||(l.name!==undefined&&typeof l.name!=='string')||(l.type!==undefined&&![...TYPES,'medicine'].includes(l.type))||!dateValid(l.date)||typeof l.scheduled!=='string'||!['recorded','skipped'].includes(l.status)||!instantValid(l.reported)||!instantValid(l.created)||l.undone&&!instantValid(l.undone))fail('A history entry in this backup is malformed (bad id, date or status).');logIds.add(l.id);if(!l.undone){if(activeKeys.has(l.key))fail();activeKeys.add(l.key);}}
  if(input.snoozes!==undefined&&(!input.snoozes||Array.isArray(input.snoozes)||typeof input.snoozes!=='object'||!Object.values(input.snoozes).every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0)))fail();
- const s=migrate(input);s.settings.enabled=false;return s;
+ if(!validateHydration(input.hydration))fail('The water tracker in this backup is malformed.');
+ const s=migrate(input);s.settings.enabled=false;if(s.hydration)s.hydration.enabled=false;return s;
 }
