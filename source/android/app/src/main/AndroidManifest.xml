@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <!-- Package visibility (Android 11+): without these, resolveActivity() cannot see
@@ -13,10 +14,12 @@
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="upi"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https" android:host="instagram.com"/></intent>
     </queries>
-    <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true">
+    <application android:enableOnBackInvokedCallback="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|density|layoutDirection" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".AlarmActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity="app.dailycare.alarm" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"/>
+        <receiver android:name=".ReminderActionReceiver" android:exported="false"/>
         <receiver android:name=".ReminderReceiver" android:exported="false"/>
         <!-- Gentle nudges (rotating wellness texts, in chosen nudge hours). -->
         <!-- Quiet early alerts before the user's own reminders (no ringing). -->

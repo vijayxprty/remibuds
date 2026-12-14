@@ -2,10 +2,10 @@ package app.dailycare;
 import org.junit.Test;import static org.junit.Assert.*;
 
 public class RingServiceTest {
-    @Test public void capIsTenMinutes(){
-        assertEquals(10L*60L*1000L,RingService.CAP_MS);
+    @Test public void capIsOneMinute(){
+        assertEquals(60_000L,RingService.CAP_MS);
     }
-    @Test public void capElapsedOnlyAtOrAfterTenMinutes(){
+    @Test public void capElapsedOnlyAtOrAfterOneMinute(){
         long started=1_000_000L;
         assertFalse(RingService.capElapsed(started,started+RingService.CAP_MS-1));
         assertTrue(RingService.capElapsed(started,started+RingService.CAP_MS));

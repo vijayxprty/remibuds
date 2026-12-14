@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {hydration,waterTotal,addWater,undoWater,gardenStage,validateHydration} from '../web/hydration.js';
+import {fresh,migrate,validateBackup} from '../web/core.js';
+globalThis.crypto??=webcrypto;
+test('water ledger totals only today and undo removes the latest drink',()=>{const s={};addWater(s,250);addWater(s,500);addWater(s,250,new Date('2020-01-01T12:00:00'));assert.equal(waterTotal(s),750);assert.equal(undoWater(s),true);assert.equal(waterTotal(s),250);assert.equal(hydration(s).goalMl,2000);});
+test('garden grows from water only and playing does not manufacture intake',()=>{const s={garden:{visits:999}};assert.equal(gardenStage(s),'🌱');addWater(s,1000);assert.equal(gardenStage(s),'🌿');addWater(s,1000);assert.equal(gardenStage(s),'🌻');undoWater(s);assert.equal(gardenStage(s),'🌿');});
+test('invalid backup water data rejected; valid hydration survives with reminders off',()=>{assert.equal(validateHydration({goalMl:-1}),false);assert.equal(validateHydration({startHour:20,endHour:9}),false);assert.equal(validateHydration({entries:[{id:'x',ml:'250'}]}),false);const s=fresh();addWater(s,250);s.hydration.enabled=true;const restored=validateBackup(s);assert.equal(waterTotal(restored),250);assert.equal(restored.hydration.enabled,false);});
+test('deleting all nudge texts stays empty after migration',()=>{const s=fresh();s.settings.nudges.texts=[];assert.deepEqual(migrate(s).settings.nudges.texts,[]);});

@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {fresh,snoozeOccurrence} from '../web/core.js';
+test('in-app manual snooze restarts automatic retry budget for the slot and shared alarm',()=>{const s=fresh(),key='a|2026-12-11|08:00';s.settings.snooze=30;s.groups=[{id:'g',members:[{routineId:'a',time:'08:00'}]}];s.autoSnoozes={[key]:3,'g|2026-12-11|08:00':3,'b|2026-12-11|08:00':2};snoozeOccurrence(s,key,1000);assert.equal(s.snoozes[key],1801000);assert.equal(s.autoSnoozes[key],undefined);assert.equal(s.autoSnoozes['g|2026-12-11|08:00'],undefined);assert.equal(s.autoSnoozes['b|2026-12-11|08:00'],2);assert.equal(s.logs.length,0);});

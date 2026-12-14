@@ -46,7 +46,7 @@ test('notification actions apply once through the existing record/snooze paths, 
  // Record goes through the single existing log() path; snooze through the same
  // snooze-length setting as the in-app button.
  assert.match(appJs,/log\(o,'recorded'\)/);
- assert.match(appJs,/state\.snoozes\[o\.key\]=Date\.now\(\)\+state\.settings\.snooze\*60000/);
+ assert.match(appJs,/snoozeOccurrence\(state,o\.key\)/);
  // Card not found: no action, toast says so. Group card: members stay explicit.
  assert.match(appJs,/That reminder could not be found, so nothing was recorded/);
  assert.match(appJs,/mark them there/);
@@ -61,13 +61,15 @@ test('ring warning names the exact full-screen switch',()=>{
  assert.match(appJs,/Turn on \\'Full-screen notifications\\' for Remibuds on the screen that opens/);
 });
 
-test('ring service wiring: service owns the notification, actions carry careAuto, delete stops the service',()=>{
+test('ring service wiring: native actions do not launch the app',()=>{
  const rem=read('android/app/src/main/java/app/dailycare/Reminders.java');
  assert.match(rem,/buildNotification\(/);
  assert.match(rem,/RingService\.start\(c,entry\)/);
- assert.match(rem,/careAuto/);
- assert.match(rem,/Mark taken/);
- assert.match(rem,/RING_STOP/);
+ assert.match(rem,/PendingIntent.getBroadcast\(c,actionRequestCode/);
+ assert.match(rem,/ReminderActionReceiver.class/);
+ const actions=read('android/app/src/main/java/app/dailycare/ReminderActions.java');
+ assert.match(actions,/Mark taken/);
+ assert.match(actions,/persist\(c,s\)/);
  assert.match(rem,/stopIfShowing/);
  const svc=read('android/app/src/main/java/app/dailycare/RingService.java');
  assert.match(svc,/FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK/);

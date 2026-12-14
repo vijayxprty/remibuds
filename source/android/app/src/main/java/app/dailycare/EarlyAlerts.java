@@ -71,7 +71,7 @@ public final class EarlyAlerts {
     static int randomExtraLead(String key) {
         int h = (key.hashCode() * 31 + 17) & 0x7fffffff;
         int lead = 5 + (h % 1436);
-        if (lead == 30 || lead == 60 || lead == 1440) lead = Math.min(1440, lead + 7);
+        if (lead == 30 || lead == 60 || lead == 1440) lead = lead == 1440 ? 1439 : lead + 7;
         return lead;
     }
     /** Earliest future early alert across all routines, or null. One entry per
@@ -147,6 +147,7 @@ public final class EarlyAlerts {
             }
             JSONObject best = null;
             for (JSONObject e : bySlot.values()) if (best == null || e.getLong("at") < best.getLong("at")) best = e;
+            if(best!=null){JSONArray simultaneous=new JSONArray();for(JSONObject e:bySlot.values())if(e.optLong("at")==best.optLong("at"))simultaneous.put(new JSONObject(e.toString()));best.put("simultaneous",simultaneous);}
             return best;
         } catch (Throwable ignored) { return null; }
     }
@@ -158,8 +159,6 @@ public final class EarlyAlerts {
             long now = System.currentTimeMillis();
             if (!enabled(c, s)) { cancelArmed(c, armed); p.edit().remove("armed").apply(); return; }
             JSONObject next = nextEarly(s, now);
-            if (armed != null && next != null && armed.optString("key").equals(next.optString("key"))
-                    && armed.optLong("at") == next.optLong("at")) return;
             cancelArmed(c, armed);
             if (next == null) { p.edit().remove("armed").apply(); return; }
             AlarmManager m = c.getSystemService(AlarmManager.class);
