@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
     static final String DONATE_UPI_ID=DonateFlow.UPI_ID;
     private boolean actionUpdatesRegistered=false;
     private final BroadcastReceiver actionUpdates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){resumeWeb();}};
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag") // Pre-33 branch only; 33+ explicitly NOT_EXPORTED.
     @Override protected void onStart(){super.onStart();try{IntentFilter f=new IntentFilter(ReminderActions.CHANGED);if(Build.VERSION.SDK_INT>=33)registerReceiver(actionUpdates,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(actionUpdates,f);actionUpdatesRegistered=true;}catch(Throwable ignored){}}
     @Override protected void onStop(){if(actionUpdatesRegistered){try{unregisterReceiver(actionUpdates);}catch(Throwable ignored){}actionUpdatesRegistered=false;}super.onStop();}
     WebView web; String pendingBackup; String pendingCsv; String pendingCsvName; ValueCallback<Uri[]> fileCallback;
@@ -81,10 +82,11 @@ public class MainActivity extends Activity {
         try{CrashReports.install(this);}catch(Throwable ignored){}
         guard("onCreate",()->{
         captureLaunchIntent(getIntent()); Reminders.channel(this); maybeStartRinging();
+        if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::handleBack);
         if(Build.VERSION.SDK_INT>=27){setShowWhenLocked(true);setTurnScreenOn(true);}else{getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED|WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);}
-        getWindow().setStatusBarColor(0xffedf7f2);getWindow().setNavigationBarColor(0xffedf7f2);
+        applyAppearance(AppAppearance.night(this));
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        web=new WebView(this);
+        web=new WebView(this);web.setBackgroundColor(AppAppearance.background(AppAppearance.night(this)));
         web.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         setContentView(web);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
@@ -138,10 +140,12 @@ public class MainActivity extends Activity {
     }catch(Throwable ignored){}}
     void toastUi(String msg){runOnUiThread(()->{try{Toast.makeText(MainActivity.this,msg,Toast.LENGTH_LONG).show();}catch(Throwable ignored){}});}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);guard("onNewIntent",()->{setIntent(i);captureLaunchIntent(i);maybeStartRinging();if(web!=null){try{web.evaluateJavascript("window.careOpenNotification && window.careOpenNotification()",null);}catch(Throwable ignored){}}});}
-    @Override public void onBackPressed(){
-        if(!pageReady||web==null){super.onBackPressed();return;}
+    @android.annotation.SuppressLint("GestureBackNavigation") // Legacy API 26–32; API 33+ registers OnBackInvokedCallback.
+    @Override public void onBackPressed(){handleBack();}
+    void handleBack(){
+        if(!pageReady||web==null){finish();return;}
         try{web.evaluateJavascript("window.careBackPressed && window.careBackPressed()",null);}
-        catch(Throwable e){try{CrashReports.record(this,"onBackPressed",e);}catch(Throwable ignored){}super.onBackPressed();}
+        catch(Throwable e){try{CrashReports.record(this,"onBackPressed",e);}catch(Throwable ignored){}finish();}
     }
     @Override protected void onResume(){super.onResume();guard("onResume",()->{maybeStartRinging();Reminders.restore(this);resumeWeb();});}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);guard("onRequestPermissionsResult",()->{Reminders.restore(this);resumeWeb();});}
@@ -227,6 +231,7 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED)return asked?"denied":"default";
         return getSystemService(NotificationManager.class).areNotificationsEnabled()?"granted":"denied";
     }
+    void applyAppearance(boolean night){int color=AppAppearance.background(night);getWindow().setStatusBarColor(color);getWindow().setNavigationBarColor(color);getWindow().getDecorView().setSystemUiVisibility(night?0:android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);if(web!=null)web.setBackgroundColor(color);}
     JSONObject nativeStatus()throws Exception {
         JSONObject state=Reminders.state(this);boolean ring=Plan.ringMode(state);if(ring)Reminders.ringChannel(this);NotificationManager manager=getSystemService(NotificationManager.class);NotificationChannel channel=manager.getNotificationChannel(ring?Reminders.CHANNEL_RING:Reminders.CHANNEL);
         String permission=permissionState();int importance=channel==null?0:channel.getImportance();boolean allowed=importance>NotificationManager.IMPORTANCE_NONE;
@@ -245,7 +250,7 @@ public class MainActivity extends Activity {
      *  stayed blocked); below 34 there is no such page, so App info is the only
      *  target. */
     static String fullscreenSettingsAction(int sdkInt){
-        return sdkInt>=34?Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT:Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
+        return sdkInt>=34?"android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT":Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
     }
     String settingsChannel(){try{return Plan.ringMode(Reminders.state(this))?Reminders.CHANNEL_RING:Reminders.CHANNEL;}catch(Exception e){return Reminders.CHANNEL;}}
     void settings(String kind){
@@ -262,6 +267,8 @@ public class MainActivity extends Activity {
         try{startActivity(intent);}catch(Throwable e){try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Throwable ignored){try{Toast.makeText(MainActivity.this,"Phone settings could not be opened from here.",Toast.LENGTH_SHORT).show();}catch(Throwable ignored2){}}}
     }
     public class Bridge {
+        @JavascriptInterface public boolean systemNight(){return AppAppearance.systemNight(MainActivity.this);}
+        @JavascriptInterface public void applyAppearance(boolean night){runOnUiThread(()->MainActivity.this.applyAppearance(night));}
         @JavascriptInterface public String status(){return onMain(()->nativeStatus().toString());}
         @JavascriptInterface public String version(){return onMain(()->nativeStatus().optString("version"));}
         @JavascriptInterface public String scheduleStatus(){return onMain(()->Reminders.getError(MainActivity.this));}
@@ -379,7 +386,7 @@ public class MainActivity extends Activity {
                                 String title=null;try{title=titleIdx>=0?cur.getString(titleIdx):null;}catch(Throwable ignored){}
                                 if(uri!=null&&seenUris.add(uri.toString())){
                                     String name=title!=null&&!title.isEmpty()?title:uri.getLastPathSegment();
-                                    if(name!=null)seenTitles.add(name.toLowerCase());
+                                    if(name!=null)seenTitles.add(name.toLowerCase(java.util.Locale.ROOT));
                                     out.put(new JSONObject().put("name",name).put("uri",uri.toString()));
                                 }
                             }catch(Throwable ignored){}
@@ -405,7 +412,7 @@ public class MainActivity extends Activity {
                             Uri uri=ContentUris.withAppendedId(base,id);if(!seenUris.add(uri.toString()))continue;
                             String title=null;try{title=titleIdx>=0?cur.getString(titleIdx):null;}catch(Throwable ignored){}
                             String name=title!=null&&!title.isEmpty()?title:uri.getLastPathSegment();
-                            if(name!=null&&!seenTitles.add(name.toLowerCase()))continue;
+                            if(name!=null&&!seenTitles.add(name.toLowerCase(java.util.Locale.ROOT)))continue;
                             out.put(new JSONObject().put("name",name).put("uri",uri.toString()));
                         }catch(Throwable ignored){}
                     }

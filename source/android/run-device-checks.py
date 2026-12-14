@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-SCENARIOS = ['web', 'notification', 'alarm', 'water', 'conflict', 'early', 'lock',
+SCENARIOS = ['back', 'appearance', 'tones', 'web', 'notification', 'alarm', 'water', 'conflict', 'early', 'lock',
              'group', 'fallback', 'permission', 'auto-limit']
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--serial', required=True)
